@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package quickbite;
+
+option java_multiple_files = true;
+option java_package = "lab.grpc";
+
+// protoc generates typed messages and the service/client stubs.
+service DeliveryService {
+    rpc GetEta (EtaRequest) returns (EtaReply);
+    rpc TrackRider (TrackRequest) returns (stream RiderLocation);
+    rpc UploadRoute (stream RiderLocation) returns (RouteSummary);
+}
+
+// Field numbers are wire identifiers: never renumber deployed fields.
+message EtaRequest {
+    string order_id = 1;
+}
+
+message EtaReply {
+    string order_id = 1;
+    int32 minutes = 2;
+    string rider_name = 3;
+}
+
+message TrackRequest {
+    string order_id = 1;
+}
+
+message RiderLocation {
+    string order_id = 1;
+    double lat = 2;
+    double lng = 3;
+    int32 meters_left = 4;
+    int64 timestamp_ms = 5;
+}
+
+message RouteSummary {
+    int32 points = 1;
+    double total_km = 2;
+}

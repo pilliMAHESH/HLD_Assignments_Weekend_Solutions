@@ -1,0 +1,117 @@
+01-rest 
+ 
+-- TODO(1) create order --
+  [PASS] POST /orders with a valid body -> 201 Created
+  [PASS] missing customerId -> 400
+  [PASS] empty items -> 400
+  [PASS] unknown itemId -> 400
+  [PASS] qty 0 -> 400
+  [PASS] malformed JSON -> 400
+
+-- TODO(2) get order --
+  [PASS] GET /orders/{id} -> 200 with that order
+  [PASS] GET /orders/ord_999999 -> 404
+
+-- TODO(3) list + filter + paginate --
+  [PASS] GET /orders?limit=2 -> 200, at most 2 items, has total/limit/offset
+  [PASS] GET /orders?limit=2&offset=1 returns a different first item than offset=0
+  [PASS] GET /orders?status=BOGUS -> 400
+  [PASS] GET /orders?limit=abc -> 400
+  [PASS] GET /orders?limit=500 -> 400 (max is 50)
+
+-- TODO(4) cancel with PATCH --
+  [PASS] PATCH {status:CANCELLED} on a PLACED order -> 200
+  [PASS] GET /orders?status=CANCELLED only returns cancelled orders
+  [PASS] PATCH {status:DELIVERED} -> 400 (customers can't do that)
+  [PASS] PATCH cancel on a PREPARING order -> 409 Conflict
+  [PASS] PATCH on a missing order -> 404
+  [PASS] DELETE /orders/{id} -> 405 with an Allow header
+
+-- TODO(5) idempotency --
+  [PASS] Same Idempotency-Key twice -> one order, second response replayed
+  [PASS] Different Idempotency-Keys -> different orders
+
+21 passed, 0 failed  -> Exercise 01 complete!
+ 
+02-polling 
+ 
+-- given: short polling --
+  [PASS] POST /orders -> 201, GET status -> 200 PLACED v1
+
+-- TODO(1) long polling --
+  [PASS] sinceVersion=0 answers immediately (there is already news)
+  [PASS] sinceVersion=current WAITS for the next change, then returns it
+  [PASS] no change before timeoutMs -> 204 No Content after ~timeout
+  [PASS] 3 clients waiting on the same order ALL wake up (signalAll, not signal)
+  [PASS] sinceVersion=abc -> 400
+  [PASS] unknown order -> 404
+
+7 passed, 0 failed  -> Exercise 02 (server) complete!
+Now finish TODO 2 & 3 and compare:  java PollingClient.java short 2000   vs   java PollingClient.java long
+ 
+04-websockets 
+ 
+-- plain HTTP still works on the same port --
+  [PASS] GET /chat without Upgrade -> 400
+
+-- TODO(1) handshake --
+  [PASS] JDK WebSocket client connects (it verifies your Sec-WebSocket-Accept)
+
+-- TODO(2) join --
+  [PASS] alice is told she joined
+  [PASS] bob joins the same order -> alice is told, online list has both
+
+-- TODO(3) messages --
+  [PASS] alice says hi -> bob receives it with from=alice
+  [PASS] alice also gets her own message back (delivery receipt)
+  [PASS] carol, in a different order's room, gets nothing
+  [PASS] typing goes to bob but NOT back to alice
+  [PASS] blank messages are ignored
+  [PASS] unknown type -> error back to the sender
+
+-- TODO(4) leave --
+  [PASS] bob leaves -> alice is told
+
+11 passed, 0 failed  -> Exercise 04 complete!
+Now open http://localhost:8084 in two tabs and chat. Then try: java ChatClient.java ord_42 You
+ 
+03-sse 
+ 
+-- TODO(1) + TODO(2) streaming --
+  [PASS] GET /orders/{id}/events -> 200 text/event-stream
+  [PASS] receives all 5 statuses, ids 1..5, event name 'status', then the stream ends
+  [PASS] events arrive LIVE, one by one (you're flushing), not in one lump at the end
+
+-- TODO(2) resuming with Last-Event-ID --
+  [PASS] header Last-Event-ID: 3 -> only events 4 and 5
+  [PASS] ?lastEventId=2 also works (for a brand-new EventSource)
+  [PASS] finished order + Last-Event-ID: 5 -> 204 (tells the browser to stop reconnecting)
+  [PASS] unknown order -> 404
+
+7 passed, 0 failed  -> Exercise 03 complete!
+Now open http://localhost:8083, place an order, and press 'Simulate network drop'.
+ 
+05-webhooks 
+ 
+-- Gateway: TODO(1) sign + TODO(2) retries --
+  [PASS] gateway retries a failing endpoint with growing gaps (1s, 2s...) until it gets a 2xx
+
+-- Merchant: end to end --
+  [PASS] POST /orders {amount:499} -> PENDING_PAYMENT, then PAID once the webhook lands
+  [PASS] amount 20000 -> PAYMENT_FAILED
+
+-- Merchant: TODO(3) signature verification --
+  [PASS] forged signature -> 401
+  [PASS] missing signature header -> 401
+  [PASS] signed with the wrong secret -> 401
+  [PASS] valid signature but 10 minutes old (replay attack) -> 401
+  [PASS] body tampered after signing (PAYMENT_FAILED -> succeeded) -> 401
+
+-- Merchant: TODO(4) idempotency + TODO(5) apply --
+  [PASS] a correctly signed event is accepted (200) and applied
+  [PASS] the same event delivered twice -> both 200, processed once, duplicate counted
+  [PASS] event for an unknown order -> 200 (retrying won't fix it)
+
+11 passed, 0 failed  -> Exercise 05 complete!
+Now restart with  java PayGateway.java --duplicate  and  java MerchantApp.java --flaky  and watch both logs.
+ 
